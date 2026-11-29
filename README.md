@@ -141,6 +141,8 @@ keywords such as `:get`.
   params, such as `/users/{id}` and `/users/{name}`
 - inconsistent names for a shared whole-segment param edge, such as
   `/users/{id}/profile` and `/users/{name}/posts`
+- inconsistent names for a shared sub-segment pattern edge, such as
+  `/files/{name}.json/view` and `/files/{id}.json/edit`
 
 ### Match priority
 
@@ -149,7 +151,8 @@ specific first.
 
 1. Literal segments (`/login`)
 2. Params within a segment (`/{name}.{ext}`): the pattern with the most literal
-   text first (`{name}.json` before `{name}.{ext}`), ties in route order
+   text first (`{name}.json` before `{name}.{ext}`), ties by canonical literal
+   pattern rather than route-map iteration order
 3. Whole-segment params (`/{id}`)
 4. Wildcards (`/*`)
 

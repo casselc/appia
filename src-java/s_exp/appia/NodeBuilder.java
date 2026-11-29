@@ -52,7 +52,7 @@ final class NodeBuilder {
                         .insert(segments, i + 1, value, path);
                 break;
             case PATTERN:
-                patternChild(segment.parts).insert(segments, i + 1, value, path);
+                patternChild(segment.parts, path).insert(segments, i + 1, value, path);
                 break;
             case PARAM:
                 if (param == null) {
@@ -73,12 +73,18 @@ final class NodeBuilder {
         }
     }
 
-    // Child of the pattern with these parts, added after the existing ones
-    // when new, as insertion order breaks ties between patterns.
-    private NodeBuilder patternChild(Object[] parts) {
+    // Child of the pattern with these parts. Match-equivalent pattern edges
+    // use one set of param names: otherwise map iteration order could rename
+    // captures of an already-inserted route.
+    private NodeBuilder patternChild(Object[] parts, String path) {
         for (PatternChild p : patterns) {
             if (Arrays.equals(p.parts, parts)) {
                 return p.child;
+            }
+            if (samePatternStructure(p.parts, parts)) {
+                throw new ExceptionInfo(
+                        "Routes sharing a pattern edge must use the same param names: " + path,
+                        RT.map(Keyword.intern("path"), path));
             }
         }
         PatternChild p = new PatternChild(parts);
@@ -111,10 +117,14 @@ final class NodeBuilder {
             slots = Math.max(slots, children[i].captureSlots());
             i++;
         }
-        // most specific first: more literal text to match, ties in insertion
-        // order (the sort is stable)
+        // Most specific first: more literal text to match. Equal-specificity
+        // patterns use their canonical literal structure, never map iteration
+        // order, as the deterministic tie-breaker.
         List<PatternChild> byPriority = new ArrayList<>(patterns);
-        byPriority.sort(Comparator.comparingInt((PatternChild p) -> literalLength(p.parts)).reversed());
+        byPriority.sort(Comparator
+                .comparingInt((PatternChild p) -> literalLength(p.parts))
+                .reversed()
+                .thenComparing(p -> patternOrder(p.parts)));
         Pattern[] frozenPatterns = new Pattern[byPriority.size()];
         for (int j = 0; j < frozenPatterns.length; j++) {
             PatternChild p = byPriority.get(j);
@@ -162,5 +172,39 @@ final class NodeBuilder {
             }
         }
         return n;
+    }
+
+    private static boolean samePatternStructure(Object[] left, Object[] right) {
+        if (left.length != right.length) {
+            return false;
+        }
+        for (int i = 0; i < left.length; i++) {
+            Object a = left[i];
+            Object b = right[i];
+            if (a instanceof String) {
+                if (!(b instanceof String) || !a.equals(b)) {
+                    return false;
+                }
+            } else if (!(b instanceof Keyword)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Unambiguous ordering key of literal parts and param positions. Param
+    // names are excluded because validation makes them equal per edge.
+    private static String patternOrder(Object[] parts) {
+        StringBuilder sb = new StringBuilder();
+        for (Object part : parts) {
+            if (part instanceof String) {
+                String literal = (String) part;
+                sb.append('L').append(literal.length()).append(':').append(literal);
+            } else {
+                sb.append('P');
+            }
+            sb.append(';');
+        }
+        return sb.toString();
     }
 }
