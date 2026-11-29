@@ -253,8 +253,41 @@
     (is (= [:sub {:x "foo" :y "bar"}] (m matcher :get "/a/foo.bar/z")))))
 
 (deftest test-duplicate-param-names
-  (let [matcher (router/router {[:get "/{id}/x/{id}"] :dup})]
-    (is (= [:dup {:id "2"}] (m matcher :get "/1/x/2")))))
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Duplicate route param"
+                        (router/router {[:get "/{id}/x/{id}"] :dup})))
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Duplicate route param"
+                        (router/router {[:get "/{name}-{name}"] :dup}))))
+
+(deftest test-wildcard-must-be-final
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"wildcard must be the final segment"
+                        (router/router {[:get "/assets/*/ignored"] :assets})))
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"reserved for wildcards"
+                        (router/router {[:get "/assets/{*}"] :assets}))))
+
+(deftest test-match-equivalent-routes-rejected
+  (doseq [routes [(array-map [:get "/users/{id}"] :by-id
+                             [:get "/users/{name}"] :by-name)
+                  (array-map [:get "/users/{name}"] :by-name
+                             [:get "/users/{id}"] :by-id)
+                  (array-map [:get "/files/{base}.{ext}"] :file
+                             [:get "/files/{name}.{suffix}"] :same-file)]]
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"same match structure"
+                          (router/router routes)))))
+
+(deftest test-shared-param-edge-requires-one-name
+  ;; A trie has one whole-segment param edge at this point. Letting later
+  ;; routes rename it would otherwise change the params returned by earlier
+  ;; routes according to map iteration order.
+  (doseq [routes [(array-map [:get "/users/{id}/profile"] :profile
+                             [:get "/users/{name}/posts"] :posts)
+                  (array-map [:get "/users/{name}/posts"] :posts
+                             [:get "/users/{id}/profile"] :profile)]]
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"same name"
+                          (router/router routes))))
+  (let [matcher (router/router {[:get "/users/{id}/profile"] :profile
+                                [:get "/users/{id}/posts"] :posts})]
+    (is (= [:profile {:id "7"}] (m matcher :get "/users/7/profile")))
+    (is (= [:posts {:id "7"}] (m matcher :get "/users/7/posts")))))
 
 (deftest test-many-params
   (let [path (apply str (map #(str "/{p" % "}") (range 10)))

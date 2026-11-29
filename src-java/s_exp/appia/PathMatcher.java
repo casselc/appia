@@ -1,8 +1,11 @@
 package s_exp.appia;
 
+import clojure.lang.ExceptionInfo;
 import clojure.lang.IMapEntry;
+import clojure.lang.Keyword;
 import clojure.lang.MapEntry;
 import clojure.lang.PersistentArrayMap;
+import clojure.lang.RT;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -41,12 +44,22 @@ final class PathMatcher {
     static final class Builder {
 
         private final HashMap<String, IMapEntry> exact = new HashMap<>();
+        private final HashMap<String, String> structures = new HashMap<>();
         private final NodeBuilder root = new NodeBuilder();
 
         /** Adds the route of {@code path}; a {@code null} value is no route. */
         void add(String path, Object value) {
             List<Segment> segments = Segment.parse(path);
-            root.insert(segments, 0, value);
+            String structure = Segment.structure(segments);
+            String previous = structures.putIfAbsent(structure, path);
+            if (previous != null && !previous.equals(path)) {
+                throw new ExceptionInfo(
+                        "Routes have the same match structure: " + previous + " and " + path,
+                        RT.map(
+                                Keyword.intern("path"), path,
+                                Keyword.intern("conflicts-with"), previous));
+            }
+            root.insert(segments, 0, value, path);
             if (value != null && isStatic(segments)) {
                 exact.put(staticUri(segments), MapEntry.create(value, PersistentArrayMap.EMPTY));
             }

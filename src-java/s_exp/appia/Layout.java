@@ -8,8 +8,7 @@ import java.util.List;
  * Path params of a trie node: the distinct param keys captured on the path to
  * it, and for each the capture slot holding its value.
  *
- * <p>A param name repeated on the path takes its last slot, so later values
- * win as with {@code assoc}.
+ * <p>Route validation guarantees that param names are unique on a path.
  */
 final class Layout {
 

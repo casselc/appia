@@ -36,8 +36,10 @@ public final class Router {
      * path format; see {@link Segment}. Any value but {@code nil} is a route.
      *
      * @throws ExceptionInfo for a key that is not {@code [method path]}, a
-     *         path that does not start with {@code /}, or a segment with
-     *         adjacent params such as {@code {a}{b}}
+     *         path that does not start with {@code /}, a segment with
+     *         adjacent params such as {@code {a}{b}}, a non-final wildcard,
+     *         duplicate param names, routes of the same method with the same
+     *         match structure, or inconsistent names on a shared param edge
      */
     public static Router create(Object routes) {
         List<Object> methods = new ArrayList<>();

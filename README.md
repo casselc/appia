@@ -135,6 +135,12 @@ keywords such as `:get`.
 - a path that does not start with `/`
 - two params with no literal between them, such as `{a}{b}`, which would be
   ambiguous
+- a wildcard that is not the final segment
+- a duplicate param name, or the reserved param name `*`
+- two routes of one method that have the same match structure but only rename
+  params, such as `/users/{id}` and `/users/{name}`
+- inconsistent names for a shared whole-segment param edge, such as
+  `/users/{id}/profile` and `/users/{name}/posts`
 
 ### Match priority
 
@@ -153,9 +159,8 @@ route, and `/{id}` everything else.
 
 ### Wildcards
 
-A `*` segment matches the rest of the path, zero or more segments; segments
-after it in the route are ignored. The `:*` param holds the remainder, and is
-left out when nothing follows:
+A final `*` segment matches the rest of the path, zero or more segments.
+The `:*` param holds the remainder, and is left out when nothing follows:
 
 ```clj
 (def router

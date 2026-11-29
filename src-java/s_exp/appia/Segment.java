@@ -4,7 +4,9 @@ import clojure.lang.ExceptionInfo;
 import clojure.lang.Keyword;
 import clojure.lang.RT;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 
 /**
@@ -58,7 +60,87 @@ final class Segment {
                 segments.add(parseSegment(s));
             }
         }
+        validate(path, segments);
         return segments;
+    }
+
+    /**
+     * Rejects route forms whose apparent meaning cannot be represented by the
+     * matcher without discarding information.
+     */
+    private static void validate(String path, List<Segment> segments) {
+        Set<Keyword> params = new HashSet<>();
+        for (int i = 0; i < segments.size(); i++) {
+            Segment segment = segments.get(i);
+            if (segment.kind == Kind.WILDCARD) {
+                if (i != segments.size() - 1) {
+                    throw new ExceptionInfo("Route wildcard must be the final segment: " + path,
+                            RT.map(Keyword.intern("path"), path));
+                }
+                continue;
+            }
+            if (segment.kind == Kind.PARAM) {
+                addParam(path, params, segment.param);
+                continue;
+            }
+            if (segment.kind == Kind.PATTERN) {
+                for (Object part : segment.parts) {
+                    if (part instanceof Keyword) {
+                        addParam(path, params, (Keyword) part);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void addParam(String path, Set<Keyword> params, Keyword param) {
+        if (param == WILDCARD_KEY) {
+            throw new ExceptionInfo("Route param name * is reserved for wildcards: " + path,
+                    RT.map(Keyword.intern("path"), path, Keyword.intern("param"), param));
+        }
+        if (!params.add(param)) {
+            throw new ExceptionInfo("Duplicate route param " + param + ": " + path,
+                    RT.map(Keyword.intern("path"), path, Keyword.intern("param"), param));
+        }
+    }
+
+    /**
+     * Canonical matcher structure, excluding param names. Routes with equal
+     * structures match exactly the same URI set and cannot safely coexist.
+     */
+    static String structure(List<Segment> segments) {
+        StringBuilder sb = new StringBuilder();
+        for (Segment segment : segments) {
+            sb.append('/');
+            switch (segment.kind) {
+                case LITERAL:
+                    appendLiteral(sb, segment.literal);
+                    break;
+                case PARAM:
+                    sb.append('P');
+                    break;
+                case PATTERN:
+                    sb.append('S');
+                    for (Object part : segment.parts) {
+                        if (part instanceof String) {
+                            appendLiteral(sb, (String) part);
+                        } else {
+                            sb.append('P');
+                        }
+                    }
+                    break;
+                case WILDCARD:
+                    sb.append('W');
+                    break;
+                default:
+                    throw new IllegalStateException("unknown segment kind: " + segment.kind);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static void appendLiteral(StringBuilder sb, String literal) {
+        sb.append('L').append(literal.length()).append(':').append(literal);
     }
 
     private static Segment parseSegment(String s) {

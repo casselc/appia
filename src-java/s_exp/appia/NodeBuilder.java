@@ -1,6 +1,8 @@
 package s_exp.appia;
 
+import clojure.lang.ExceptionInfo;
 import clojure.lang.Keyword;
+import clojure.lang.RT;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -31,11 +33,11 @@ final class NodeBuilder {
     }
 
     /**
-     * Inserts the route of {@code segments} from index {@code i}. A wildcard
-     * takes the rest of the path, so segments after it are ignored. A
-     * whole-segment param takes the name of the last route inserted through it.
+     * Inserts the route of {@code segments} from index {@code i}. Route
+     * validation guarantees that a wildcard is final and match-equivalent
+     * routes do not share a param edge under different names.
      */
-    void insert(List<Segment> segments, int i, Object value) {
+    void insert(List<Segment> segments, int i, Object value, String path) {
         if (i == segments.size()) {
             handler = value;
             return;
@@ -47,17 +49,24 @@ final class NodeBuilder {
                 break;
             case LITERAL:
                 statics.computeIfAbsent(segment.literal, k -> new NodeBuilder())
-                        .insert(segments, i + 1, value);
+                        .insert(segments, i + 1, value, path);
                 break;
             case PATTERN:
-                patternChild(segment.parts).insert(segments, i + 1, value);
+                patternChild(segment.parts).insert(segments, i + 1, value, path);
                 break;
             case PARAM:
                 if (param == null) {
                     param = new NodeBuilder();
+                    paramKey = segment.param;
+                } else if (paramKey != segment.param) {
+                    throw new ExceptionInfo(
+                            "Routes sharing a param edge must use the same name: " + path,
+                            RT.map(
+                                    Keyword.intern("path"), path,
+                                    Keyword.intern("param"), segment.param,
+                                    Keyword.intern("expected-param"), paramKey));
                 }
-                paramKey = segment.param;
-                param.insert(segments, i + 1, value);
+                param.insert(segments, i + 1, value, path);
                 break;
             default:
                 throw new IllegalStateException("unknown segment kind: " + segment.kind);
